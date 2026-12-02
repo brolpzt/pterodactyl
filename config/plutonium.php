@@ -18,6 +18,8 @@ return [
         'iw5mp' => 'MW3 Multiplayer (iw5mp)',
     ],
 
-    'env_key' => 'PLUTONIUM_KEY',
+    // Production egg uses PLUTONIUM_SERVER_KEY; newer egg JSON may use PLUTONIUM_KEY.
+    'env_key' => env('PLUTONIUM_ENV_KEY', 'PLUTONIUM_SERVER_KEY'),
+    'env_key_aliases' => ['PLUTONIUM_SERVER_KEY', 'PLUTONIUM_KEY'],
     'env_mode' => 'PLUTONIUM_MODE',
 ];

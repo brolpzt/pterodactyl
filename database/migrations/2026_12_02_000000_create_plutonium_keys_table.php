@@ -28,7 +28,7 @@ return new class extends Migration
         // Hide keys from the client panel and allow empty values so the pool can fill them.
         if (Schema::hasTable('egg_variables')) {
             DB::table('egg_variables')
-                ->where('env_variable', 'PLUTONIUM_KEY')
+                ->whereIn('env_variable', ['PLUTONIUM_KEY', 'PLUTONIUM_SERVER_KEY'])
                 ->update([
                     'user_viewable' => 0,
                     'user_editable' => 0,

@@ -76,8 +76,8 @@ class PlutoniumKeyService
     }
 
     /**
-     * Called during server creation. If the egg uses PLUTONIUM_KEY and no value
-     * was provided, claim a free (or reclaimable demo) key for PLUTONIUM_MODE.
+     * Called during server creation. If the egg uses a Plutonium key variable and
+     * no value was provided, claim a free (or reclaimable demo) key for PLUTONIUM_MODE.
      *
      * Returns the demo server that must be stopped after the DB transaction, if any.
      */
@@ -87,7 +87,10 @@ class PlutoniumKeyService
             return null;
         }
 
-        $provided = trim((string) ($environment[$this->envKey()] ?? $this->readServerKey($server) ?? ''));
+        $provided = $this->providedKeyFromEnvironment($environment);
+        if ($provided === '') {
+            $provided = trim((string) ($this->readServerKey($server) ?? ''));
+        }
         if ($provided !== '') {
             return null;
         }
@@ -107,7 +110,7 @@ class PlutoniumKeyService
     }
 
     /**
-     * Admin: link an available key to a demo server and fill PLUTONIUM_KEY.
+     * Admin: link an available key to a demo server and fill the key env var.
      */
     public function linkToDemo(PlutoniumKey $key, Server $server): void
     {
@@ -115,7 +118,7 @@ class PlutoniumKeyService
             throw new DisplayException('Só é possível vincular keys disponíveis a demos.');
         }
         if (!$this->eggHasKeyVariable($server)) {
-            throw new DisplayException('O servidor escolhido não é um egg Plutonium (sem PLUTONIUM_KEY).');
+            throw new DisplayException('O servidor escolhido não é um egg Plutonium (sem variável de key).');
         }
 
         $mode = $this->readServerMode($server);
@@ -138,6 +141,46 @@ class PlutoniumKeyService
                 throw new DisplayException('A key deixou de estar disponível.');
             }
             $this->attach($locked, $server, isDemo: true);
+        });
+    }
+
+    /**
+     * Bind a pool key to a server that already has that key in its env (import/sync).
+     * Does not rewrite the env value unless it is empty.
+     */
+    public function bindExisting(PlutoniumKey $key, Server $server, bool $isDemo): void
+    {
+        if (!$this->eggHasKeyVariable($server)) {
+            throw new DisplayException('O servidor escolhido não é um egg Plutonium.');
+        }
+
+        $this->connection->transaction(function () use ($key, $server, $isDemo) {
+            /** @var PlutoniumKey $locked */
+            $locked = PlutoniumKey::query()->whereKey($key->id)->lockForUpdate()->firstOrFail();
+
+            $other = PlutoniumKey::query()
+                ->where('server_id', $server->id)
+                ->where('id', '!=', $locked->id)
+                ->first();
+            if ($other) {
+                throw new DisplayException("Servidor #{$server->id} já está vinculado à key #{$other->id}.");
+            }
+
+            if ($locked->server_id && (int) $locked->server_id !== (int) $server->id) {
+                throw new DisplayException("A key #{$locked->id} já está vinculada ao servidor #{$locked->server_id}.");
+            }
+
+            $current = trim((string) ($this->readServerKey($server) ?? ''));
+            $locked->forceFill([
+                'status' => PlutoniumKey::STATUS_ASSIGNED,
+                'is_demo' => $isDemo,
+                'server_id' => $server->id,
+                'assigned_at' => $locked->assigned_at ?? now(),
+            ])->save();
+
+            if ($current === '') {
+                $this->writeServerKey($server, (string) $locked->key_value);
+            }
         });
     }
 
@@ -284,22 +327,12 @@ class PlutoniumKeyService
 
     private function eggHasKeyVariable(Server $server): bool
     {
-        $server->loadMissing('egg');
-
-        return EggVariable::query()
-            ->where('egg_id', $server->egg_id)
-            ->where('env_variable', $this->envKey())
-            ->exists();
+        return $this->resolveKeyVariable($server) !== null;
     }
 
     private function writeServerKey(Server $server, string $value): void
     {
-        /** @var EggVariable|null $variable */
-        $variable = EggVariable::query()
-            ->where('egg_id', $server->egg_id)
-            ->where('env_variable', $this->envKey())
-            ->first();
-
+        $variable = $this->resolveKeyVariable($server);
         if (!$variable) {
             return;
         }
@@ -312,7 +345,17 @@ class PlutoniumKeyService
 
     private function readServerKey(Server $server): ?string
     {
-        return $this->readEnv($server, $this->envKey());
+        $variable = $this->resolveKeyVariable($server);
+        if (!$variable) {
+            return null;
+        }
+
+        $row = ServerVariable::query()
+            ->where('server_id', $server->id)
+            ->where('variable_id', $variable->id)
+            ->first();
+
+        return $row?->variable_value;
     }
 
     private function readServerMode(Server $server): ?string
@@ -340,16 +383,54 @@ class PlutoniumKeyService
         return $row?->variable_value;
     }
 
+    private function resolveKeyVariable(Server $server): ?EggVariable
+    {
+        $server->loadMissing('egg');
+
+        foreach ($this->envKeyCandidates() as $name) {
+            /** @var EggVariable|null $variable */
+            $variable = EggVariable::query()
+                ->where('egg_id', $server->egg_id)
+                ->where('env_variable', $name)
+                ->first();
+            if ($variable) {
+                return $variable;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function envKeyCandidates(): array
+    {
+        $names = array_merge(
+            [(string) config('plutonium.env_key', 'PLUTONIUM_SERVER_KEY')],
+            (array) config('plutonium.env_key_aliases', ['PLUTONIUM_SERVER_KEY', 'PLUTONIUM_KEY']),
+        );
+
+        return array_values(array_unique(array_filter($names)));
+    }
+
+    private function providedKeyFromEnvironment(array $environment): string
+    {
+        foreach ($this->envKeyCandidates() as $name) {
+            $value = trim((string) ($environment[$name] ?? ''));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return '';
+    }
+
     private function assertMode(string $mode): void
     {
         if (!in_array($mode, $this->modes(), true)) {
             throw new DisplayException("Mode Plutonium inválido: {$mode}.");
         }
-    }
-
-    private function envKey(): string
-    {
-        return (string) config('plutonium.env_key', 'PLUTONIUM_KEY');
     }
 
     private function envMode(): string

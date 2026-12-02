@@ -50,12 +50,12 @@
         },
         {
             "name": "Plutonium Server Key",
-            "description": "Server key de https://platform.plutonium.pw/serverkeys",
+            "description": "Preenchida automaticamente pelo pool do painel (Admin → Plutonium Keys).",
             "env_variable": "PLUTONIUM_KEY",
             "default_value": "",
-            "user_viewable": true,
-            "user_editable": true,
-            "rules": "required|string|max:128",
+            "user_viewable": false,
+            "user_editable": false,
+            "rules": "nullable|string|max:128",
             "field_type": "text"
         },
         {

@@ -88,8 +88,8 @@ class ServerCreationService
         //
         // If that connection fails out we will attempt to perform a cleanup by just
         // deleting the server itself from the system.
-        /** @var Server $server */
-        $server = $this->connection->transaction(function () use ($data, $eggVariableData) {
+        /** @var array{0: Server, 1: Server|null} $created */
+        $created = $this->connection->transaction(function () use ($data, $eggVariableData) {
             // Create the server and assign any additional allocations to it.
             $server = $this->createModel($data);
 
@@ -116,9 +116,17 @@ class ServerCreationService
                 }
             }
 
-            return $server->fresh(['allocations', 'egg']);
+            // Plutonium: claim a pool key for PLUTONIUM_MODE when PLUTONIUM_KEY is empty.
+            $demoToStop = app(\Pterodactyl\Services\Plutonium\PlutoniumKeyService::class)
+                ->assignOnCreate($server, Arr::get($data, 'environment', []));
+
+            return [$server->fresh(['allocations', 'egg']), $demoToStop];
         }, 5);
 
+        [$server, $demoToStop] = $created;
+        if ($demoToStop instanceof Server) {
+            app(\Pterodactyl\Services\Plutonium\PlutoniumKeyService::class)->stopDemo($demoToStop);
+        }
 
         try {
             $this->daemonServerRepository->setServer($server)->create(

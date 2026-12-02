@@ -104,6 +104,8 @@ class ServerDeletionService
             // clear any allocation notes for the server
             $server->allocations()->update(['notes' => null]);
 
+            // Return Plutonium pool keys before the server row (and FK) disappears.
+            app(\Pterodactyl\Services\Plutonium\PlutoniumKeyService::class)->releaseForServer($server);
 
             $server->delete();
         });

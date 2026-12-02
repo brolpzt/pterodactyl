@@ -147,6 +147,11 @@
                                 <i class="fa fa-key"></i> <span>hgHLDS</span>
                             </a>
                         </li>
+                        <li class="{{ ! starts_with(Route::currentRouteName(), 'admin.plutonium') ?: 'active' }}">
+                            <a href="{{ route('admin.plutonium.keys') }}">
+                                <i class="fa fa-key"></i> <span>Plutonium Keys</span>
+                            </a>
+                        </li>
                         <li class="{{ ! starts_with(Route::currentRouteName(), 'admin.alerts') ?: 'active' }}">
                             <a href="{{ route('admin.alerts') }}">
                                 <i class="fa fa-bullhorn"></i> <span>Alertas</span>

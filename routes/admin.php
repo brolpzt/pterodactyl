@@ -236,7 +236,6 @@ Route::group(['prefix' => 'fastdl'], function () {
 Route::group(['prefix' => 'cloudflare'], function () {
     Route::get('/', [Admin\CloudflareController::class, 'index'])->name('admin.cloudflare');
     Route::patch('/', [Admin\CloudflareController::class, 'updateAccount'])->name('admin.cloudflare.account');
-
     Route::get('/zones/new', [Admin\CloudflareController::class, 'createZone'])->name('admin.cloudflare.zones.new');
     Route::post('/zones/new', [Admin\CloudflareController::class, 'storeZone']);
     Route::get('/zones/view/{zone:id}', [Admin\CloudflareController::class, 'viewZone'])->name('admin.cloudflare.zones.view');
@@ -370,6 +369,24 @@ Route::group(['prefix' => 'addons'], function () {
 Route::group(['prefix' => 'hghlds'], function () {
     Route::get('/', [Admin\HgHldsController::class, 'index'])->name('admin.hghlds');
     Route::post('/', [Admin\HgHldsController::class, 'update']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Plutonium Keys Controller Routes
+|--------------------------------------------------------------------------
+|
+| Endpoint: /admin/plutonium/keys
+|
+*/
+Route::group(['prefix' => 'plutonium/keys'], function () {
+    Route::get('/', [Admin\PlutoniumKeysController::class, 'index'])->name('admin.plutonium.keys');
+    Route::post('/import', [Admin\PlutoniumKeysController::class, 'import'])->name('admin.plutonium.keys.import');
+    Route::post('/{key:id}/link', [Admin\PlutoniumKeysController::class, 'linkDemo'])->name('admin.plutonium.keys.link');
+    Route::post('/{key:id}/release', [Admin\PlutoniumKeysController::class, 'release'])->name('admin.plutonium.keys.release');
+    Route::post('/{key:id}/disable', [Admin\PlutoniumKeysController::class, 'disable'])->name('admin.plutonium.keys.disable');
+    Route::post('/{key:id}/enable', [Admin\PlutoniumKeysController::class, 'enable'])->name('admin.plutonium.keys.enable');
+    Route::delete('/{key:id}', [Admin\PlutoniumKeysController::class, 'destroy'])->name('admin.plutonium.keys.delete');
 });
 
 /*

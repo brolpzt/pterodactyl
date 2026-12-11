@@ -460,7 +460,8 @@ class PortSlotSyncService
                             ? $slot['description']
                             : 'Porta gerenciada pela allocation (port slot).',
                         'default_value' => '',
-                        'user_viewable' => true,
+                        // Filled from allocations; clients should not see/edit these.
+                        'user_viewable' => false,
                         'user_editable' => false,
                         'rules' => 'nullable|integer|between:1,65535',
                     ]
